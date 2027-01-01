@@ -1,15 +1,17 @@
-import { CalendarClock, Download, Map as MapIcon, ShieldCheck, Upload } from 'lucide-react'
+import { Download, Flame, Layers, Map as MapIcon, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { DailyFocusBar } from './components/DailyFocusBar'
 import { DarkMapGraph } from './components/DarkMapGraph'
 import { RetentionQueue } from './components/RetentionQueue'
+import { TodayMission } from './components/TodayMission'
 import { TopicInspector } from './components/TopicInspector'
+import { Q1_DAILY_SCHEDULE } from './data/q1Schedule'
 import { Q1_TOPICS, QUARTER_META } from './data/roadmap2027'
 import { computeQuarterPacing } from './engine/pacing'
 import { applyReview, createInitialProgress } from './engine/retention'
+import { computeOverallProgress, getDayNumberForDate } from './engine/schedule'
 import type { AppState, Quarter, ReviewRating } from './engine/types'
 
-const STORAGE_KEY = 'darkmap-2027-state-v1'
+const STORAGE_KEY = 'darkmap-2027-state-v2'
 
 function getLocalTodayISO(): string {
   const now = new Date()
@@ -22,25 +24,30 @@ function getLocalTodayISO(): string {
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { progress: {}, habitLog: {}, notes: {} }
+    if (!raw) return { progress: {}, habitLog: {}, notes: {}, taskChecks: {} }
     const parsed = JSON.parse(raw) as Partial<AppState>
     return {
       progress: parsed.progress ?? {},
       habitLog: parsed.habitLog ?? {},
       notes: parsed.notes ?? {},
+      taskChecks: parsed.taskChecks ?? {},
     }
   } catch {
-    return { progress: {}, habitLog: {}, notes: {} }
+    return { progress: {}, habitLog: {}, notes: {}, taskChecks: {} }
   }
 }
 
 export function App() {
   const [state, setState] = useState<AppState>(loadState)
-  const [selectedAreaId, setSelectedAreaId] = useState<string>('spring-anchor')
+  const todayISO = getLocalTodayISO()
+  const todayDayNumber = getDayNumberForDate(todayISO)
+
+  const [viewedDayNumber, setViewedDayNumber] = useState<number>(todayDayNumber)
+  const [selectedAreaId, setSelectedAreaId] = useState<string>(
+    Q1_DAILY_SCHEDULE[todayDayNumber]?.areaId ?? 'daily-tools',
+  )
   const [activeQuarter, setActiveQuarter] = useState<Quarter | 'ALL'>('ALL')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-
-  const todayISO = getLocalTodayISO()
 
   useEffect(() => {
     try {
@@ -50,15 +57,56 @@ export function App() {
     }
   }, [state])
 
+  const taskChecks = state.taskChecks ?? {}
+  const activePlan = Q1_DAILY_SCHEDULE[viewedDayNumber] ?? Q1_DAILY_SCHEDULE[0]
+  const overall = computeOverallProgress(Q1_DAILY_SCHEDULE, taskChecks, todayDayNumber)
+
   const q1Meta = QUARTER_META.Q1
-  const q1CompletedCount = Q1_TOPICS.filter((t) => Boolean(state.progress[t.id])).length
+  const q1MasteredCount = Q1_TOPICS.filter((t) => Boolean(state.progress[t.id])).length
   const pacing = computeQuarterPacing(
     q1Meta.startISO,
     q1Meta.endISO,
     todayISO,
-    q1CompletedCount,
-    Q1_TOPICS.length,
+    overall.completedDays,
+    overall.totalDays,
   )
+
+  const earliestMissedPlan = Q1_DAILY_SCHEDULE.find(
+    (p) =>
+      p.dayNumber >= 1 &&
+      p.dayNumber < todayDayNumber &&
+      p.tasks.some((t) => !taskChecks[t.id]),
+  )
+
+  const handleSelectDay = (dayNumber: number) => {
+    const clamped = Math.max(0, Math.min(89, dayNumber))
+    setViewedDayNumber(clamped)
+    const plan = Q1_DAILY_SCHEDULE[clamped]
+    if (plan) setSelectedAreaId(plan.areaId)
+  }
+
+  const handleToggleTask = (
+    taskId: string,
+    unlocksTopicId?: string,
+    completedWholeDay?: boolean,
+  ) => {
+    setState((prev) => {
+      const prevChecks = prev.taskChecks ?? {}
+      const nextVal = !prevChecks[taskId]
+      const nextChecks = { ...prevChecks, [taskId]: nextVal }
+      const nextProgress = { ...prev.progress }
+
+      if (nextVal && completedWholeDay && unlocksTopicId && !nextProgress[unlocksTopicId]) {
+        nextProgress[unlocksTopicId] = createInitialProgress(todayISO)
+      }
+
+      return {
+        ...prev,
+        taskChecks: nextChecks,
+        progress: nextProgress,
+      }
+    })
+  }
 
   const handleToggleComplete = (topicId: string) => {
     setState((prev) => {
@@ -81,22 +129,6 @@ export function App() {
         progress: {
           ...prev.progress,
           [topicId]: applyReview(existing, rating, todayISO),
-        },
-      }
-    })
-  }
-
-  const handleToggleHabit = (habitId: string) => {
-    setState((prev) => {
-      const current = prev.habitLog[todayISO] ?? []
-      const updated = current.includes(habitId)
-        ? current.filter((id) => id !== habitId)
-        : [...current, habitId]
-      return {
-        ...prev,
-        habitLog: {
-          ...prev.habitLog,
-          [todayISO]: updated,
         },
       }
     })
@@ -133,6 +165,7 @@ export function App() {
           progress: parsed.progress ?? {},
           habitLog: parsed.habitLog ?? {},
           notes: parsed.notes ?? {},
+          taskChecks: parsed.taskChecks ?? {},
         })
       } catch {
         // ignore invalid json
@@ -142,43 +175,36 @@ export function App() {
     e.target.value = ''
   }
 
-  const paceBadgeStyle =
-    pacing.status === 'ahead'
-      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-      : pacing.status === 'on-track'
-        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-        : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div>
-            <div className="flex items-center gap-2">
-              <MapIcon className="h-5 w-5 text-emerald-400" />
-              <h1 className="text-lg font-bold tracking-tight text-slate-100">
-                DarkMap 2027
-              </h1>
-              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                Java + Spring Boot Anchor
-              </span>
+    <div className="min-h-screen bg-black text-[#ededed]">
+      {/* Vercel-style Minimal Header */}
+      <header className="sticky top-0 z-20 border-b border-neutral-800 bg-black/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-800 bg-[#111111]">
+              <MapIcon className="h-4 w-4 text-white" />
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Anti-forgetting &amp; time-boxed systems mastery framework · Phase 1 (Q1) Active
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-semibold tracking-tight text-white">DarkMap 2027</h1>
+                <span className="rounded border border-neutral-800 bg-[#111111] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+                  JAVA + SPRING BOOT
+                </span>
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1 text-xs">
+            <div className="flex items-center gap-0.5 rounded-md border border-neutral-800 bg-[#0a0a0a] p-0.5 text-xs">
               {(['ALL', 'Q1', 'Q2', 'Q3', 'Q4'] as const).map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => setActiveQuarter(q)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`rounded px-2.5 py-1 font-mono text-[11px] font-medium transition ${
                     activeQuarter === q
-                      ? 'bg-slate-700 text-slate-100'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   {q}
@@ -189,7 +215,7 @@ export function App() {
             <button
               type="button"
               onClick={handleExport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-700 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-800 bg-[#0a0a0a] px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:border-neutral-700 hover:text-white"
             >
               <Download className="h-3.5 w-3.5" />
               Backup
@@ -197,7 +223,7 @@ export function App() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-700 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-800 bg-[#0a0a0a] px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:border-neutral-700 hover:text-white"
             >
               <Upload className="h-3.5 w-3.5" />
               Restore
@@ -213,73 +239,104 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
-        {/* Q1 Pacing & Anti-Switch Guardrail */}
-        <section className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 md:grid-cols-3">
-          <div className="md:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                <CalendarClock className="h-4 w-4 text-sky-400" />
-                Q1 Sprint Pacing · Day {pacing.daysElapsed} of {pacing.totalDays} (
-                {pacing.daysRemaining}d left)
-              </div>
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${paceBadgeStyle}`}>
-                {pacing.status === 'ahead'
-                  ? `Ahead (+${pacing.deltaPercent}%)`
-                  : pacing.status === 'on-track'
-                    ? 'On Track'
-                    : `Behind (${pacing.deltaPercent}%)`}
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+        {/* Overall Progress Telemetry Strip */}
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg border border-neutral-800 bg-[#0a0a0a] p-4">
+            <div className="text-xs font-medium text-neutral-500">Overall Q1 Progress</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="font-mono text-2xl font-semibold text-white tabular-nums">
+                {overall.overallPercent}%
+              </span>
+              <span className="font-mono text-xs text-neutral-400 tabular-nums">
+                {overall.completedTasks}/{overall.totalTasks} tasks
               </span>
             </div>
-
-            <div className="mt-3 space-y-2">
-              <div>
-                <div className="mb-1 flex justify-between text-xs text-slate-400 tabular-nums">
-                  <span>
-                    Actual Q1 Mastery: {q1CompletedCount}/{Q1_TOPICS.length} topics
-                  </span>
-                  <span className="font-semibold text-emerald-400">{pacing.actualPercent}%</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all"
-                    style={{ width: `${pacing.actualPercent}%` }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1 flex justify-between text-xs text-slate-500 tabular-nums">
-                  <span>Expected Time Pace ({q1Meta.range})</span>
-                  <span>{pacing.expectedPercent}%</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-sky-500/70 transition-all"
-                    style={{ width: `${pacing.expectedPercent}%` }}
-                  />
-                </div>
-              </div>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-neutral-900">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{ width: `${overall.overallPercent}%` }}
+              />
             </div>
           </div>
 
-          <div className="flex flex-col justify-center rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
-              <ShieldCheck className="h-4 w-4" />
-              Anti-Loop Contract
+          <div className="rounded-lg border border-neutral-800 bg-[#0a0a0a] p-4">
+            <div className="text-xs font-medium text-neutral-500">Days Completed</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="font-mono text-2xl font-semibold text-white tabular-nums">
+                {overall.completedDays}
+                <span className="text-sm text-neutral-500"> / {overall.totalDays}</span>
+              </span>
+              <span className="font-mono text-xs text-neutral-400 tabular-nums">
+                {overall.missedDaysCount > 0 ? (
+                  <span className="text-amber-400">{overall.missedDaysCount} missed</span>
+                ) : (
+                  <span className="text-emerald-400">0 missed</span>
+                )}
+              </span>
             </div>
-            <p className="mt-1 leading-relaxed text-slate-400">
-              No switching to AI, DevOps, or new languages during Q1. Light up Java + Spring Boot
-              + Daily Tools first, then unlock Q2 together.
-            </p>
+            <div className="mt-2 text-xs text-neutral-500">
+              Starts Jan 2 (Day 1) → Mar 31 (Day 89)
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-neutral-800 bg-[#0a0a0a] p-4">
+            <div className="text-xs font-medium text-neutral-500">Q1 Time Pace</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="font-mono text-2xl font-semibold text-white tabular-nums">
+                {todayDayNumber === 0 ? 'Day 0' : `Day ${todayDayNumber}`}
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+                  pacing.status === 'ahead'
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : pacing.status === 'on-track'
+                      ? 'bg-neutral-800 text-neutral-300'
+                      : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {todayDayNumber === 0
+                  ? 'PLANNING'
+                  : pacing.status === 'ahead'
+                    ? 'AHEAD'
+                    : pacing.status === 'on-track'
+                      ? 'ON TRACK'
+                      : 'CATCH UP'}
+              </span>
+            </div>
+            <div className="mt-2 text-xs text-neutral-500 tabular-nums">
+              {pacing.daysRemaining}d remaining in Q1
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-neutral-800 bg-[#0a0a0a] p-4">
+            <div className="text-xs font-medium text-neutral-500">Topics in Memory Lock</div>
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="font-mono text-2xl font-semibold text-white tabular-nums">
+                {q1MasteredCount}
+                <span className="text-sm text-neutral-500"> / {Q1_TOPICS.length}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-neutral-400">
+                <Flame className="h-3.5 w-3.5 text-amber-400" />
+                Active Recall
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-1 text-xs text-neutral-500">
+              <Layers className="h-3 w-3" />
+              Q2–Q4 locked until Q1 finishes
+            </div>
           </div>
         </section>
 
-        {/* Daily Execution + Flow Timer */}
-        <DailyFocusBar
+        {/* Hero: Today's Exact Task (Date + Day Counter) */}
+        <TodayMission
+          plan={activePlan}
+          todayDayNumber={todayDayNumber}
           todayISO={todayISO}
-          habitLog={state.habitLog}
-          onToggleHabit={handleToggleHabit}
+          taskChecks={taskChecks}
+          onToggleTask={handleToggleTask}
+          onSelectDay={handleSelectDay}
+          earliestMissedDay={earliestMissedPlan?.dayNumber ?? null}
         />
 
         {/* Dark Map Topology */}

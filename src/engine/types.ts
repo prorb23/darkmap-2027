@@ -71,4 +71,5 @@ export interface AppState {
   progress: Record<string, TopicProgress>
   habitLog: Record<string, string[]>
   notes: Record<string, string>
+  taskChecks?: Record<string, boolean>
 }

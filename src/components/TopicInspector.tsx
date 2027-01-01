@@ -27,27 +27,27 @@ export function TopicInspector({
   const areaTopics = topics.filter((t) => t.areaId === area.id)
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-      <div className="mb-4 border-b border-slate-800 pb-3">
+    <div className="rounded-lg border border-neutral-800 bg-[#0a0a0a] p-4">
+      <div className="mb-4 border-b border-neutral-800 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-200">
+          <span className="rounded border border-neutral-800 bg-[#111111] px-2 py-0.5 font-mono text-xs font-medium text-neutral-300">
             {quarterInfo.label}
           </span>
           {!quarterInfo.unlocked && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
               <Lock className="h-3 w-3" />
               {area.phaseNote ?? 'Phase-Locked'}
             </span>
           )}
         </div>
-        <h2 className="mt-2 text-lg font-bold text-slate-100">{area.name}</h2>
-        <p className="text-sm text-slate-400">{area.tagline}</p>
+        <h2 className="mt-2 text-base font-semibold text-white">{area.name}</h2>
+        <p className="text-xs text-neutral-400">{area.tagline}</p>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {area.keyIdeas.map((idea) => (
             <span
               key={idea}
-              className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 text-xs text-slate-300"
+              className="rounded border border-neutral-800 bg-[#111111] px-2 py-0.5 text-xs text-neutral-300"
             >
               {idea}
             </span>
@@ -56,19 +56,18 @@ export function TopicInspector({
       </div>
 
       {!quarterInfo.unlocked ? (
-        <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/70 p-5 text-center">
-          <Lock className="mx-auto mb-2 h-6 w-6 text-slate-500" />
-          <h3 className="text-sm font-semibold text-slate-200">
+        <div className="rounded-md border border-dashed border-neutral-800 bg-[#111111] p-5 text-center">
+          <Lock className="mx-auto mb-2 h-5 w-5 text-neutral-500" />
+          <h3 className="text-sm font-medium text-neutral-200">
             {area.quarter} Resources Locked Until Phase {area.quarter.slice(1)}
           </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs text-slate-400">
-            To break the 2022–2026 switching loop, this area stays locked while you finish Q1 (Java
-            by hand + Spring Boot + Daily Tools). We will populate {area.quarter} resources
-            together in the next phase.
+          <p className="mx-auto mt-1 max-w-md text-xs text-neutral-500">
+            Finish Q1 first so you don&apos;t restart the switching loop. We will populate{' '}
+            {area.quarter} resources together in the next phase.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {areaTopics.map((topic) => {
             const prog = progress[topic.id]
             const isDone = Boolean(prog)
@@ -77,98 +76,77 @@ export function TopicInspector({
             return (
               <div
                 key={topic.id}
-                className={`rounded-lg border p-4 transition-colors ${
+                className={`rounded-md border p-3.5 transition ${
                   isDone
-                    ? 'border-emerald-500/35 bg-emerald-950/15'
-                    : 'border-slate-800 bg-slate-950/80'
+                    ? 'border-emerald-500/30 bg-emerald-950/10'
+                    : 'border-neutral-800 bg-[#111111]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                      <span className="font-semibold text-sky-400 tabular-nums">
-                        Week {topic.weekTarget} Target
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-neutral-500">
+                      <span>WEEK {topic.weekTarget}</span>
                       {prog && retention !== null && (
                         <span className="text-emerald-400 tabular-nums">
-                          · Retention {retention}% · Next review {getNextReviewDate(prog)}
+                          · {retention}% retention · next {getNextReviewDate(prog)}
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-1 text-base font-semibold text-slate-100">{topic.title}</h3>
+                    <h3 className="mt-0.5 text-sm font-semibold text-white">{topic.title}</h3>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => onToggleComplete(topic.id)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                       isDone
-                        ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                        : 'border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                        ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                        : 'border border-neutral-700 bg-black text-neutral-200 hover:border-neutral-500'
                     }`}
                   >
                     {isDone ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         Mastered
                       </>
                     ) : (
                       <>
-                        <Circle className="h-4 w-4" />
-                        Mark Complete
+                        <Circle className="h-3.5 w-3.5" />
+                        Mark Mastered
                       </>
                     )}
                   </button>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">{topic.summary}</p>
+                <p className="mt-1.5 text-xs text-neutral-400">{topic.summary}</p>
 
-                <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                <div className="mt-2.5 flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/5 p-2 text-xs text-amber-200/90">
                   <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <span>
-                    <strong className="font-semibold">Hand-Code Rule:</strong> {topic.handCodeRule}
-                  </span>
+                  <span>{topic.handCodeRule}</span>
                 </div>
 
-                <div className="mt-3">
-                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Q1 Resources
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {topic.resources.map((res) => (
-                      <a
-                        key={res.url}
-                        href={res.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="group rounded-md border border-slate-800 bg-slate-900/90 p-2.5 hover:border-sky-500/50"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-sky-300 group-hover:text-sky-200">
-                          <span className="truncate">{res.title}</span>
-                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                        </div>
-                        <p className="mt-1 text-[11px] text-slate-400">{res.note}</p>
-                      </a>
-                    ))}
-                  </div>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {topic.resources.map((res) => (
+                    <a
+                      key={res.url}
+                      href={res.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded border border-neutral-800 bg-black px-2 py-1 text-xs text-neutral-300 hover:border-neutral-600 hover:text-white"
+                    >
+                      <span>{res.title}</span>
+                      <ExternalLink className="h-3 w-3 text-neutral-500" />
+                    </a>
+                  ))}
                 </div>
 
-                <div className="mt-3">
-                  <label
-                    htmlFor={`note-${topic.id}`}
-                    className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400"
-                  >
-                    Your Own Notes (Explain it in your words)
-                  </label>
-                  <textarea
-                    id={`note-${topic.id}`}
-                    rows={2}
-                    value={notes[topic.id] ?? ''}
-                    onChange={(e) => onUpdateNote(topic.id, e.target.value)}
-                    placeholder="Write what you learned or bugs you hit so you never re-learn from zero..."
-                    className="w-full rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
-                  />
-                </div>
+                <textarea
+                  rows={2}
+                  value={notes[topic.id] ?? ''}
+                  onChange={(e) => onUpdateNote(topic.id, e.target.value)}
+                  placeholder="Write key takeaways in your own words..."
+                  className="mt-2.5 w-full rounded border border-neutral-800 bg-black px-2.5 py-1.5 text-xs text-neutral-200 placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none"
+                />
               </div>
             )
           })}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeQuarterPacing, computeStreak } from '../pacing'
+import { computeOverallProgress, formatDisplayDate, getDateForDayNumber, getDayNumberForDate } from '../schedule'
 import {
   applyReview,
   computeRetentionPercent,
@@ -75,5 +76,68 @@ describe('pacing and streak engine', () => {
     }
     expect(computeStreak(log, '2027-01-03', 2)).toBe(2)
     expect(computeStreak({ ...log, '2027-01-03': ['exercism', 'spring'] }, '2027-01-03', 2)).toBe(3)
+  })
+})
+
+describe('day-wise schedule engine', () => {
+  it('maps Jan 1 2027 to Day 0 (Planning Day) and Jan 2 2027 to Day 1', () => {
+    expect(getDayNumberForDate('2027-01-01')).toBe(0)
+    expect(getDayNumberForDate('2027-01-02')).toBe(1)
+    expect(getDayNumberForDate('2027-03-31')).toBe(89)
+    expect(getDateForDayNumber(0)).toBe('2027-01-01')
+    expect(getDateForDayNumber(1)).toBe('2027-01-02')
+    expect(getDateForDayNumber(89)).toBe('2027-03-31')
+  })
+
+  it('formats weekday and date cleanly in UTC', () => {
+    const d0 = formatDisplayDate('2027-01-01')
+    expect(d0.weekday).toBe('Friday')
+    const d1 = formatDisplayDate('2027-01-02')
+    expect(d1.weekday).toBe('Saturday')
+  })
+
+  it('computes overall progress and missed days accurately', () => {
+    const plans = [
+      {
+        dayNumber: 0,
+        dateISO: '2027-01-01',
+        areaId: 'daily-tools',
+        sprintTitle: 'Prep',
+        title: 'Planning Day',
+        objective: 'Setup',
+        tasks: [{ id: 'd0-1', text: 'Setup', minutes: 20 }],
+        resources: [],
+      },
+      {
+        dayNumber: 1,
+        dateISO: '2027-01-02',
+        areaId: 'lang-runtime',
+        sprintTitle: 'Sprint 1',
+        title: 'Day 1',
+        objective: 'Rewire',
+        tasks: [
+          { id: 'd1-1', text: 'Task A', minutes: 30 },
+          { id: 'd1-2', text: 'Task B', minutes: 30 },
+        ],
+        resources: [],
+      },
+      {
+        dayNumber: 2,
+        dateISO: '2027-01-03',
+        areaId: 'lang-runtime',
+        sprintTitle: 'Sprint 1',
+        title: 'Day 2',
+        objective: 'Rewire',
+        tasks: [{ id: 'd2-1', text: 'Task C', minutes: 30 }],
+        resources: [],
+      },
+    ]
+    const summary = computeOverallProgress(plans, { 'd1-1': true, 'd1-2': true }, 3)
+    expect(summary.totalDays).toBe(2)
+    expect(summary.completedDays).toBe(1)
+    expect(summary.completedTasks).toBe(2)
+    expect(summary.totalTasks).toBe(3)
+    expect(summary.overallPercent).toBe(67)
+    expect(summary.missedDaysCount).toBe(1)
   })
 })
