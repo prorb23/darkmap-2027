@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeQuarterPacing, computeStreak } from '../pacing'
 import { computeOverallProgress, formatDisplayDate, getDateForDayNumber, getDayNumberForDate } from '../schedule'
+import { computeNavagrahaAlignment, getRulingGrahaForDate } from '../vedic'
 import {
   applyReview,
   computeRetentionPercent,
@@ -139,5 +140,40 @@ describe('day-wise schedule engine', () => {
     expect(summary.totalTasks).toBe(3)
     expect(summary.overallPercent).toBe(67)
     expect(summary.missedDaysCount).toBe(1)
+  })
+})
+
+describe('vedic graha alignment engine', () => {
+  it('maps weekdays to their ruling Graha', () => {
+    expect(getRulingGrahaForDate('2027-01-01').id).toBe('shukra') // Friday
+    expect(getRulingGrahaForDate('2027-01-02').id).toBe('shani') // Saturday
+  })
+
+  it('computes alignment percentages for weekday planets, Rahu, and Ketu', () => {
+    const plans = [
+      {
+        dayNumber: 1,
+        dateISO: '2027-01-02', // Saturday -> Shani
+        areaId: 'lang-runtime',
+        sprintTitle: 'Sprint 1',
+        title: 'Day 1',
+        objective: 'Rewire',
+        tasks: [{ id: 'd1-1', text: 'Code by hand', minutes: 30, handCode: true }],
+        resources: [],
+      },
+    ]
+    const alignment = computeNavagrahaAlignment(
+      plans,
+      { 'd1-1': true },
+      { 'git-objects': createInitialProgress('2027-01-01') },
+      [sampleTopic],
+      '2027-01-01',
+    )
+    const shani = alignment.find((a) => a.graha.id === 'shani')
+    const rahu = alignment.find((a) => a.graha.id === 'rahu')
+    const ketu = alignment.find((a) => a.graha.id === 'ketu')
+    expect(shani?.percent).toBe(100)
+    expect(rahu?.percent).toBe(100)
+    expect(ketu?.percent).toBe(100)
   })
 })
